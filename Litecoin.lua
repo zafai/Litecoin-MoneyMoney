@@ -1,6 +1,6 @@
 -- Inofficial Litecoin Extension for MoneyMoney
 -- Fetches Litecoin quantity for addresses via chain.so API
--- Fetches Litecoin price in EUR via cryptocompare.com API
+-- Fetches Litecoin price in EUR via Kraken public API (LTC/EUR, no API key required)
 -- Returns cryptoassets as securities
 --
 -- Username: Litecoin Adresses comma seperated
@@ -30,7 +30,7 @@
 
 
 WebBanking{
-  version = 0.2,
+  version = 0.21,
   description = "Include your Litecoins as cryptoportfolio in MoneyMoney by providing Litecoin addresses as usernme (comma seperated) and a random Password",
   services= { "Litecoin" }
 }
@@ -53,7 +53,7 @@ function ListAccounts (knownAccounts)
     accountNumber = "Litecoin",
     currency = currency,
     portfolio = true,
-    type = "AccountTypePortfolio"
+    type = AccountTypePortfolio
   }
 
   return {account}
@@ -69,7 +69,7 @@ function RefreshAccount (account, since)
     s[#s+1] = {
       name = address,
       currency = nil,
-      market = "cryptocompare",
+      market = "Kraken",
       quantity = litecoinQuantity,
       price = prices,
     }
@@ -84,10 +84,15 @@ end
 
 -- Querry Functions
 function requestLitecoinPrice()
-  response = connection:request("GET", cryptocompareRequestUrl(), {})
-  json = JSON(response)
+  local response = connection:request("GET", krakenRequestUrl(), {})
+  local result = JSON(response):dictionary()["result"]
 
-  return json:dictionary()['EUR']
+  -- Only one pair is requested, so take the first entry
+  for _, ticker in pairs(result or {}) do
+    return tonumber(ticker["c"][1]) -- "c" = last trade closed: price, volume
+  end
+
+  error("Kraken hat keinen LTC-Kurs geliefert.")
 end
 
 function requestLitecoinQuantityForLitecoinAddress(litecoinAddress)
@@ -104,8 +109,8 @@ function convertSatoshiToLitecoin(satoshi)
   return satoshi / 100000000
 end
 
-function cryptocompareRequestUrl()
-  return "https://min-api.cryptocompare.com/data/price?fsym=LTC&tsyms=EUR"
+function krakenRequestUrl()
+  return "https://api.kraken.com/0/public/Ticker?pair=LTCEUR"
 end
 
 function litecoinRequestUrl(litecoinAddress)
